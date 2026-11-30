@@ -1,0 +1,302 @@
+{
+  "config": {
+    "max_inflight": 4,
+    "train_episodes": 8,
+    "requests_per_run": 220,
+    "eval_seeds": [
+      101,
+      202,
+      303
+    ],
+    "rl_architecture": "factored_cross_server_attention_rl"
+  },
+  "scenarios": {
+    "mixed_heavy_burst": {
+      "round_robin": {
+        "completed": 220,
+        "mean_latency_seconds": 33.327,
+        "p95_latency_seconds": 99.155,
+        "short_mean_latency_seconds": 16.263,
+        "mean_queue_seconds": 12.22,
+        "preemptions": 49.333,
+        "improvement_vs_rr_seconds": 0.0
+      },
+      "least_inflight": {
+        "completed": 220,
+        "mean_latency_seconds": 28.231,
+        "p95_latency_seconds": 93.452,
+        "short_mean_latency_seconds": 11.633,
+        "mean_queue_seconds": 8.054,
+        "preemptions": 46,
+        "improvement_vs_rr_seconds": 5.096
+      },
+      "shortest_predicted": {
+        "completed": 220,
+        "mean_latency_seconds": 29.423,
+        "p95_latency_seconds": 94.516,
+        "short_mean_latency_seconds": 13.573,
+        "mean_queue_seconds": 9.174,
+        "preemptions": 42.667,
+        "improvement_vs_rr_seconds": 3.904
+      },
+      "linucb_14d": {
+        "completed": 220,
+        "mean_latency_seconds": 30.289,
+        "p95_latency_seconds": 96.261,
+        "short_mean_latency_seconds": 13.314,
+        "mean_queue_seconds": 8.6,
+        "preemptions": 49.667,
+        "improvement_vs_rr_seconds": 3.038
+      },
+      "rl_attn_fifo": {
+        "completed": 220,
+        "mean_latency_seconds": 30.043,
+        "p95_latency_seconds": 93.613,
+        "short_mean_latency_seconds": 13.983,
+        "mean_queue_seconds": 9.511,
+        "preemptions": 46,
+        "improvement_vs_rr_seconds": 3.284
+      },
+      "rl_attn_smart": {
+        "completed": 220,
+        "mean_latency_seconds": 22.672,
+        "p95_latency_seconds": 91.66,
+        "short_mean_latency_seconds": 5.488,
+        "mean_queue_seconds": 4.783,
+        "preemptions": 34.667,
+        "improvement_vs_rr_seconds": 10.655
+      }
+    },
+    "kv_pressure": {
+      "round_robin": {
+        "completed": 220,
+        "mean_latency_seconds": 70.366,
+        "p95_latency_seconds": 159.537,
+        "short_mean_latency_seconds": 49.782,
+        "mean_queue_seconds": 40.508,
+        "preemptions": 116.333,
+        "improvement_vs_rr_seconds": 0.0
+      },
+      "least_inflight": {
+        "completed": 220,
+        "mean_latency_seconds": 68.379,
+        "p95_latency_seconds": 156.241,
+        "short_mean_latency_seconds": 47.91,
+        "mean_queue_seconds": 38.886,
+        "preemptions": 105.667,
+        "improvement_vs_rr_seconds": 1.987
+      },
+      "shortest_predicted": {
+        "completed": 220,
+        "mean_latency_seconds": 73.313,
+        "p95_latency_seconds": 169.987,
+        "short_mean_latency_seconds": 54.015,
+        "mean_queue_seconds": 43.207,
+        "preemptions": 133.667,
+        "improvement_vs_rr_seconds": -2.947
+      },
+      "linucb_14d": {
+        "completed": 220,
+        "mean_latency_seconds": 72.611,
+        "p95_latency_seconds": 168.287,
+        "short_mean_latency_seconds": 51.585,
+        "mean_queue_seconds": 41.857,
+        "preemptions": 124,
+        "improvement_vs_rr_seconds": -2.245
+      },
+      "rl_attn_fifo": {
+        "completed": 220,
+        "mean_latency_seconds": 67.597,
+        "p95_latency_seconds": 151.283,
+        "short_mean_latency_seconds": 48.811,
+        "mean_queue_seconds": 38.984,
+        "preemptions": 89.333,
+        "improvement_vs_rr_seconds": 2.769
+      },
+      "rl_attn_smart": {
+        "completed": 220,
+        "mean_latency_seconds": 59.658,
+        "p95_latency_seconds": 169.706,
+        "short_mean_latency_seconds": 36.889,
+        "mean_queue_seconds": 33.862,
+        "preemptions": 98.667,
+        "improvement_vs_rr_seconds": 10.708
+      }
+    },
+    "dynamic_slowdown": {
+      "round_robin": {
+        "completed": 220,
+        "mean_latency_seconds": 47.398,
+        "p95_latency_seconds": 120.964,
+        "short_mean_latency_seconds": 28.519,
+        "mean_queue_seconds": 22.477,
+        "preemptions": 34.667,
+        "improvement_vs_rr_seconds": 0.0
+      },
+      "least_inflight": {
+        "completed": 220,
+        "mean_latency_seconds": 46.176,
+        "p95_latency_seconds": 121.719,
+        "short_mean_latency_seconds": 28.54,
+        "mean_queue_seconds": 22.112,
+        "preemptions": 34.333,
+        "improvement_vs_rr_seconds": 1.222
+      },
+      "shortest_predicted": {
+        "completed": 220,
+        "mean_latency_seconds": 43.265,
+        "p95_latency_seconds": 112.936,
+        "short_mean_latency_seconds": 25.943,
+        "mean_queue_seconds": 19.441,
+        "preemptions": 29,
+        "improvement_vs_rr_seconds": 4.133
+      },
+      "linucb_14d": {
+        "completed": 220,
+        "mean_latency_seconds": 48.046,
+        "p95_latency_seconds": 128.882,
+        "short_mean_latency_seconds": 28.925,
+        "mean_queue_seconds": 23.154,
+        "preemptions": 35.667,
+        "improvement_vs_rr_seconds": -0.648
+      },
+      "rl_attn_fifo": {
+        "completed": 220,
+        "mean_latency_seconds": 43.683,
+        "p95_latency_seconds": 114.955,
+        "short_mean_latency_seconds": 26.008,
+        "mean_queue_seconds": 19.892,
+        "preemptions": 30,
+        "improvement_vs_rr_seconds": 3.715
+      },
+      "rl_attn_smart": {
+        "completed": 220,
+        "mean_latency_seconds": 32.831,
+        "p95_latency_seconds": 116.158,
+        "short_mean_latency_seconds": 10.501,
+        "mean_queue_seconds": 10.29,
+        "preemptions": 22.333,
+        "improvement_vs_rr_seconds": 14.567
+      }
+    },
+    "realistic_prod": {
+      "round_robin": {
+        "completed": 220,
+        "mean_latency_seconds": 72.27,
+        "p95_latency_seconds": 179.33,
+        "short_mean_latency_seconds": 49.616,
+        "mean_queue_seconds": 41.395,
+        "preemptions": 73,
+        "improvement_vs_rr_seconds": 0.0
+      },
+      "least_inflight": {
+        "completed": 220,
+        "mean_latency_seconds": 66.18,
+        "p95_latency_seconds": 184.106,
+        "short_mean_latency_seconds": 45.039,
+        "mean_queue_seconds": 37.019,
+        "preemptions": 68,
+        "improvement_vs_rr_seconds": 6.09
+      },
+      "shortest_predicted": {
+        "completed": 220,
+        "mean_latency_seconds": 68.576,
+        "p95_latency_seconds": 187.492,
+        "short_mean_latency_seconds": 47.84,
+        "mean_queue_seconds": 38.713,
+        "preemptions": 70.667,
+        "improvement_vs_rr_seconds": 3.694
+      },
+      "linucb_14d": {
+        "completed": 220,
+        "mean_latency_seconds": 71.078,
+        "p95_latency_seconds": 181.471,
+        "short_mean_latency_seconds": 48.22,
+        "mean_queue_seconds": 40.582,
+        "preemptions": 73.333,
+        "improvement_vs_rr_seconds": 1.192
+      },
+      "rl_attn_fifo": {
+        "completed": 220,
+        "mean_latency_seconds": 68.993,
+        "p95_latency_seconds": 182.48,
+        "short_mean_latency_seconds": 46.817,
+        "mean_queue_seconds": 39.472,
+        "preemptions": 68.333,
+        "improvement_vs_rr_seconds": 3.277
+      },
+      "rl_attn_smart": {
+        "completed": 220,
+        "mean_latency_seconds": 60.183,
+        "p95_latency_seconds": 191.372,
+        "short_mean_latency_seconds": 33.063,
+        "mean_queue_seconds": 32.249,
+        "preemptions": 74.333,
+        "improvement_vs_rr_seconds": 12.087
+      }
+    },
+    "realistic_prod_biased": {
+      "round_robin": {
+        "completed": 220,
+        "mean_latency_seconds": 72.27,
+        "p95_latency_seconds": 179.33,
+        "short_mean_latency_seconds": 49.616,
+        "mean_queue_seconds": 41.395,
+        "preemptions": 73,
+        "improvement_vs_rr_seconds": 0.0
+      },
+      "least_inflight": {
+        "completed": 220,
+        "mean_latency_seconds": 66.18,
+        "p95_latency_seconds": 184.106,
+        "short_mean_latency_seconds": 45.039,
+        "mean_queue_seconds": 37.019,
+        "preemptions": 68,
+        "improvement_vs_rr_seconds": 6.09
+      },
+      "shortest_predicted": {
+        "completed": 220,
+        "mean_latency_seconds": 70.811,
+        "p95_latency_seconds": 189.441,
+        "short_mean_latency_seconds": 49.298,
+        "mean_queue_seconds": 40.979,
+        "preemptions": 71.333,
+        "improvement_vs_rr_seconds": 1.459
+      },
+      "linucb_14d": {
+        "completed": 220,
+        "mean_latency_seconds": 74.583,
+        "p95_latency_seconds": 182.424,
+        "short_mean_latency_seconds": 52.124,
+        "mean_queue_seconds": 43.65,
+        "preemptions": 75,
+        "improvement_vs_rr_seconds": -2.313
+      },
+      "rl_attn_fifo": {
+        "completed": 220,
+        "mean_latency_seconds": 71.299,
+        "p95_latency_seconds": 174.981,
+        "short_mean_latency_seconds": 50.556,
+        "mean_queue_seconds": 41.785,
+        "preemptions": 66.333,
+        "improvement_vs_rr_seconds": 0.971
+      },
+      "rl_attn_smart": {
+        "completed": 220,
+        "mean_latency_seconds": 54.442,
+        "p95_latency_seconds": 179.377,
+        "short_mean_latency_seconds": 27.466,
+        "mean_queue_seconds": 26.963,
+        "preemptions": 64,
+        "improvement_vs_rr_seconds": 17.828
+      }
+    }
+  },
+  "overall_average": {
+    "round_robin_seconds": 59.126,
+    "rl_attn_fifo_seconds": 56.323,
+    "rl_attn_fifo_gain_seconds": 2.803,
+    "rl_attn_smart_seconds": 45.957,
+    "rl_attn_smart_gain_seconds": 13.169
+  }
+}

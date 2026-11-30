@@ -13,8 +13,8 @@ def features(metrics, input_tokens, output_tokens, inflight, performance=None, e
     gpu_util = max(g['utilization_pct'] for g in gpus) / 100
     gpu_mem = max(g['memory_used_mib'] / g['memory_total_mib'] for g in gpus)
     performance = performance or {}
-    input_rate = performance.get('input_tokens_per_second')
-    output_rate = performance.get('output_tokens_per_second')
+    input_rate = performance.get('ewma_input_tokens_per_second') or performance.get('input_tokens_per_second')
+    output_rate = performance.get('ewma_output_tokens_per_second') or performance.get('output_tokens_per_second')
     engine = engine or {}
     return np.array([1.0, metrics['cpu_pct'] / 100, metrics['memory_pct'] / 100,
                      gpu_util, gpu_mem, min(input_tokens / 4096, 2),

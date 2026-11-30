@@ -1,4 +1,4 @@
-"""vLLM router with isolated policy and observations."""
+"""vLLM router with Factored Cross-Server Attention RL, isolated policy, and observations."""
 import asyncio
 import contextlib
 import json
@@ -17,7 +17,8 @@ from category import classify
 from dispatcher import Dispatcher
 from monitor import read_config
 from vllm_bandit import LinUCB
-from vllm_monitor import collect_all
+from vllm_monitor import ThroughputTracker, collect_all
+from vllm_rl import FactoredAttentionRL
 from workload import snapshot
 
 
@@ -41,6 +42,13 @@ async def lifespan(app):
     if set(state.classifier['categories']) != set(state.bundle['metadata']['categories']):
         raise RuntimeError('classifier and predictor categories differ')
     state.bandit = LinUCB(state.config['state_db'], alpha=state.config.get('bandit_alpha', .7))
+    state.rl = FactoredAttentionRL(
+        state.config['state_db'],
+        kv_capacity_tokens=state.config.get('kv_capacity_tokens', 11000.0),
+        max_num_seqs=state.config.get('max_num_seqs', 4),
+    )
+    state.rl_contexts = {}
+    state.throughput_tracker = ThroughputTracker()
     state.lock = asyncio.Lock()
     state.active = {s['id']: 0 for s in state.config['servers']}
     state.active_work = {s['id']: {} for s in state.config['servers']}
@@ -51,7 +59,7 @@ async def lifespan(app):
 
     async def refresh():
         while True:
-            rows = await collect_all(state.monitor_client, state.config)
+            rows = await collect_all(state.monitor_client, state.config, state.throughput_tracker)
             async with state.dispatcher.condition:
                 state.status = {r['server_id']: r for r in rows}
                 state.dispatcher.condition.notify_all()
@@ -65,6 +73,7 @@ async def lifespan(app):
             await task
         await state.client.aclose()
         await state.monitor_client.aclose()
+        state.rl.close()
         state.bandit.db.close()
 
 
@@ -83,10 +92,13 @@ async def classify_text(request: CategoryRequest):
 async def status():
     state = app.state
     async with state.lock:
+        training_enabled = state.config.get('training_enabled', True)
         return {'backend': 'vllm', 'model': state.config['model'],
                 'predictor_validation': state.config.get('predictor_validation', 'unvalidated_for_vllm'),
-                'policy': state.config.get('policy', 'linucb'),
-                'training_enabled': state.config.get('training_enabled', True),
+                'policy': state.config.get('policy', 'rl_attn'),
+                'queue_strategy': state.config.get('queue_strategy', 'fifo'),
+                'training_enabled': training_enabled,
+                'rl': state.rl.stats(training_enabled=training_enabled),
                 'servers': state.status, 'inflight': state.active,
                 'estimated_work': {sid: [snapshot(w) for w in works.values()] for sid, works in state.active_work.items()},
                 'queue': {'waiting': len(state.dispatcher.waiters), 'rejected': state.dispatcher.rejected,
@@ -143,7 +155,7 @@ async def prepare(request):
 async def chat(request: ChatRequest):
     state = app.state
     count, category, classification, predicted, max_output = await prepare(request)
-    server, x, queue_seconds, work_id = await state.dispatcher.reserve(count, predicted)
+    server, x, queue_seconds, work_id = await state.dispatcher.reserve(count, predicted, category=category)
     sid, started = server['id'], time.monotonic()
     actual, prompt, success = None, None, False
     try:
@@ -165,13 +177,22 @@ async def chat(request: ChatRequest):
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(502, f'Upstream request failed: {type(exc).__name__}') from exc
     finally:
+        service_seconds = time.monotonic() - started
         async with state.dispatcher.condition:
             state.active[sid] -= 1
             state.active_work[sid].pop(work_id, None)
+            rl_ctx = state.rl_contexts.pop(work_id, None)
+            learn = state.config.get('training_enabled', True)
             try:
-                state.bandit.update(sid, x, time.monotonic() - started + queue_seconds, success,
+                if rl_ctx is not None:
+                    state.rl.observe_complete(
+                        sid, rl_ctx, service_seconds, success,
+                        actual_input_tokens=prompt, actual_output_tokens=actual,
+                        predicted_output_tokens=predicted, category=category, learn=learn,
+                    )
+                state.bandit.update(sid, x, service_seconds + queue_seconds, success,
                                     count, category, predicted, actual, prompt_count=prompt,
-                                    queue_seconds=queue_seconds, learn=state.config.get('training_enabled', True))
+                                    queue_seconds=queue_seconds, learn=learn)
             finally:
                 state.dispatcher.condition.notify_all()
 
@@ -186,7 +207,7 @@ async def chat_stream(request: ChatRequest):
 
     async def generate():
         try:
-            server, x, queue_seconds, work_id = await state.dispatcher.reserve(count, predicted)
+            server, x, queue_seconds, work_id = await state.dispatcher.reserve(count, predicted, category=category)
         except HTTPException as exc:
             yield event('error', status=exc.status_code, detail=exc.detail)
             return
@@ -240,14 +261,23 @@ async def chat_stream(request: ChatRequest):
         except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
             yield event('error', status=502, detail=type(exc).__name__)
         finally:
+            service_seconds = time.monotonic() - started
             async with state.dispatcher.condition:
                 state.active[sid] -= 1
                 state.active_work[sid].pop(work_id, None)
+                rl_ctx = state.rl_contexts.pop(work_id, None)
+                learn = state.config.get('training_enabled', True)
                 try:
                     if not cancelled:
-                        state.bandit.update(sid, x, time.monotonic() - started + queue_seconds, success,
+                        if rl_ctx is not None:
+                            state.rl.observe_complete(
+                                sid, rl_ctx, service_seconds, success,
+                                actual_input_tokens=prompt, actual_output_tokens=actual,
+                                predicted_output_tokens=predicted, category=category, learn=learn,
+                            )
+                        state.bandit.update(sid, x, service_seconds + queue_seconds, success,
                                             count, category, predicted, actual, prompt_count=prompt,
-                                            queue_seconds=queue_seconds, learn=state.config.get('training_enabled', True),
+                                            queue_seconds=queue_seconds, learn=learn,
                                             ttft_seconds=first - accepted if first else None,
                                             mean_inter_chunk_seconds=sum(intervals) / len(intervals) if intervals else None)
                 finally:

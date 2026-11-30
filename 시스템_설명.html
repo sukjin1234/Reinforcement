@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강화학습 토큰 예측 로드밸런서 안내 (Factored Attention RL)</title>
+<style>
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f0f0ec;
+  --ink: #1c1d1f;
+  --muted: #5d6167;
+  --line: #d8d8d2;
+  --accent: #2b63c9;
+  --accent-soft: #e5edfb;
+  --ok: #1d7f55;
+  --ok-soft: #e1f3ea;
+  --warn: #a8640a;
+  --warn-soft: #fcf0db;
+  --bad: #bb3d29;
+  --bad-soft: #fbe6e2;
+  --violet: #6547cf;
+  --violet-soft: #ece8fb;
+  --mono: ui-monospace, "Cascadia Code", Consolas, "D2Coding", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131416; --surface: #1b1c1f; --surface-2: #23252a; --ink: #ebebeb; --muted: #a2a6ad;
+    --line: #34363c; --accent: #79a6ff; --accent-soft: #1c2944; --ok: #52c58f; --ok-soft: #15301f;
+    --warn: #e0a54a; --warn-soft: #36290f; --bad: #f07f6b; --bad-soft: #3b1d18;
+    --violet: #a993ff; --violet-soft: #2a2347;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131416; --surface: #1b1c1f; --surface-2: #23252a; --ink: #ebebeb; --muted: #a2a6ad;
+  --line: #34363c; --accent: #79a6ff; --accent-soft: #1c2944; --ok: #52c58f; --ok-soft: #15301f;
+  --warn: #e0a54a; --warn-soft: #36290f; --bad: #f07f6b; --bad-soft: #3b1d18;
+  --violet: #a993ff; --violet-soft: #2a2347;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  font-size: 16px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere;
+}
+main { max-width: 1000px; margin: 0 auto; padding: 40px 16px 80px; }
+header.top { margin-bottom: 28px; }
+.eyebrow { color: var(--accent); font-weight: 700; font-size: 14px; letter-spacing: .02em; }
+h1 { font-size: clamp(26px, 4.2vw, 36px); line-height: 1.3; margin: 6px 0 12px; }
+h2 { font-size: 23px; margin: 0 0 6px; line-height: 1.4; }
+h3 { font-size: 17px; margin: 22px 0 6px; }
+p { margin: 8px 0; }
+.lead { font-size: 18px; color: var(--muted); max-width: 780px; }
+.meta { font-size: 13px; color: var(--muted); }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+a { color: var(--accent); }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 26px 24px; margin: 20px 0; }
+.sub { color: var(--muted); margin-top: 0; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+nav.toc a { text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-top: 18px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.kpi.hi { border-color: var(--accent); background: var(--accent-soft); }
+.kpi b { display: block; font-size: 19px; line-height: 1.3; }
+.kpi span { font-size: 13px; color: var(--muted); }
+.diagram { overflow-x: auto; margin: 16px 0 6px; -webkit-overflow-scrolling: touch; }
+.diagram svg { display: block; width: 100%; min-width: 680px; height: auto; }
+.caption { font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 26px; height: 0; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: 6px; }
+.legend i.dot { border-top-style: dashed; }
+
+/* SVG styles */
+svg text { fill: var(--ink); font-family: inherit; }
+svg .t-title { font-size: 14px; font-weight: 700; }
+svg .t-body { font-size: 12.5px; }
+svg .t-small { font-size: 11px; fill: var(--muted); }
+svg .t-mono { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+svg .t-label { font-size: 11px; fill: var(--muted); font-weight: 600; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.4; }
+svg .group { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+svg .accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .chip { fill: var(--surface); stroke: var(--accent); stroke-width: 1; }
+svg .okb { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.4; }
+svg .warnb { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.4; }
+svg .badb { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.4; }
+svg .violetb { fill: var(--violet-soft); stroke: var(--violet); stroke-width: 1.4; }
+svg .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+svg .edge.dash { stroke-dasharray: 5 4; }
+svg .edge.accent-line { stroke: var(--accent); stroke-width: 2; }
+svg .edge.ok-line { stroke: var(--ok); stroke-width: 2; }
+svg .edge.bad-line { stroke: var(--bad); stroke-width: 1.8; }
+svg .head { fill: var(--muted); }
+svg .head-ok { fill: var(--ok); }
+svg .head-accent { fill: var(--accent); }
+svg .axis { stroke: var(--line); stroke-width: 1; }
+svg .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+svg .curve { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+svg .fail { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 4; }
+
+/* Steps */
+.steps { list-style: none; padding: 0; margin: 16px 0 0; counter-reset: s; display: grid; gap: 10px; }
+.steps li { position: relative; padding: 14px 16px 14px 60px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.steps li::before { counter-increment: s; content: counter(s); position: absolute; left: 16px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--surface); font-weight: 700; display: grid; place-items: center; font-size: 15px; }
+.steps li.learn::before { background: var(--ok); }
+.steps b.h { display: block; font-size: 16px; }
+.steps .where { font-size: 12.5px; color: var(--muted); font-family: var(--mono); }
+.steps .ex { display: inline-block; margin-top: 6px; font-size: 13.5px; background: var(--surface-2); border-radius: 8px; padding: 3px 9px; }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 30px; bottom: -11px; width: 2px; height: 10px; background: var(--line); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.tag.host { background: var(--warn-soft); color: var(--warn); }
+.tag.engine { background: var(--violet-soft); color: var(--violet); }
+.tag.req { background: var(--accent-soft); color: var(--accent); }
+.tag.rl { background: var(--ok-soft); color: var(--ok); }
+.tag.bad { background: var(--bad-soft); color: var(--bad); }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); }
+.card h4 { margin: 0 0 6px; font-size: 15.5px; }
+.card ul { margin: 6px 0 0; padding-left: 18px; font-size: 14.5px; }
+.card li { margin: 3px 0; }
+.card.policy-on { border-color: var(--accent); background: var(--accent-soft); }
+.card.ok-card { border-color: var(--ok); background: var(--ok-soft); }
+.card.bad-card { border-color: var(--bad); background: var(--bad-soft); }
+
+.formula { font-family: var(--mono); background: var(--surface-2); border-radius: 10px; padding: 12px 14px; margin: 12px 0; font-size: 14px; overflow-x: auto; white-space: nowrap; }
+.note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 0 10px 10px 0; margin: 14px 0; font-size: 14.5px; }
+.note.info { border-color: var(--accent); background: var(--accent-soft); }
+.note.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+.bars { display: grid; gap: 10px; margin: 14px 0 6px; }
+.bar-row { display: grid; grid-template-columns: 165px 1fr 78px; align-items: center; gap: 10px; font-size: 14px; }
+.bar-track { background: var(--surface-2); border-radius: 6px; height: 22px; position: relative; }
+.bar-fill { height: 100%; border-radius: 6px; background: var(--muted); opacity: .55; }
+.bar-fill.hi { background: var(--accent); opacity: 1; }
+.bar-fill.ok { background: var(--ok); opacity: 1; }
+.bar-row .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.scale { display: grid; grid-template-columns: 165px 1fr 78px; gap: 10px; font-size: 12px; color: var(--muted); }
+.scale div:nth-child(2) { display: flex; justify-content: space-between; }
+
+#api td:first-child code { white-space: nowrap; }
+.files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; margin-top: 12px; }
+.files dl { margin: 6px 0 0; font-size: 14px; }
+.files dt { font-family: var(--mono); font-size: 13px; font-weight: 600; margin-top: 7px; }
+.files dd { margin: 0; color: var(--muted); }
+
+.glossary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 20px; margin-top: 10px; }
+.glossary div { font-size: 14.5px; }
+.glossary b { display: block; }
+
+pre { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.55; margin: 10px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 30px; }
+
+@media (max-width: 560px) {
+  section { padding: 20px 16px; }
+  .bar-row, .scale { grid-template-columns: 110px 1fr 60px; }
+  .steps li { padding-left: 54px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="top">
+  <div class="eyebrow">프로젝트 안내 · Factored Cross-Server Attention RL 업그레이드</div>
+  <h1>질문 크기와 클러스터 간섭을 예측해 라우팅하는 강화학습 로드밸런서</h1>
+  <p class="lead">사용자가 질문을 보내면 라우터가 입력 토큰과 보정된 예상 출력 길이, 세 GPU 서버의 실시간 잔여 작업량·KV 캐시·순간 처리 속도를 종합합니다. 그다음 <b>Factored Cross-Server Attention RL</b>과 <b>RL-Smart 대기열 제어</b>로 가장 효율적인 요청-서버 매칭을 수행하고, 완료 결과를 온라인 학습에 반영합니다.</p>
+  <p class="meta">기준: 최신 강화학습 아키텍처 반영본 (<code>vllm_rl.py</code>, <code>dispatcher.py</code>, <code>vllm_monitor.py</code>, <code>workload.py</code>) · 업데이트 2026-12-01</p>
+  <div class="kpis">
+    <div class="kpi"><b>서버 3대</b><span>ai · ai1 · ai2 (각 A10G, Qwen3-8B-AWQ)</span></div>
+    <div class="kpi hi"><b>Factored Attention RL</b><span>24차원 상태 + Cross-Server Self-Attention</span></div>
+    <div class="kpi hi"><b>RL-Smart 대기열</b><span>KV 88% 방어 + Smooth Aging + Single-Leader</span></div>
+    <div class="kpi"><b>서버당 동시 4건</b><span>vLLM <code>--max-num-seqs 4</code> 정렬, 중앙 큐 100건</span></div>
+  </div>
+  <nav class="toc" aria-label="목차">
+    <a href="#diff">0. 기존 vs 새 구조 비교</a>
+    <a href="#arch">1. 전체 구성</a>
+    <a href="#journey">2. 요청 한 건의 흐름</a>
+    <a href="#monitor">3. 서버 상태 수집 (델타 EWMA)</a>
+    <a href="#dispatch">4. RL-Smart 대기열과 후보 고르기</a>
+    <a href="#policy">5. Factored Attention RL 정책</a>
+    <a href="#learn">6. Excess-Cost 보상과 온라인 학습</a>
+    <a href="#api">7. API</a>
+    <a href="#results">8. 검증 결과</a>
+    <a href="#limits">9. 한계와 다음 단계</a>
+    <a href="#files">10. 파일 지도</a>
+    <a href="#glossary">용어</a>
+  </nav>
+</header>
+
+<!-- 0. Before vs After Comparison -->
+<section id="diff">
+  <h2>0. 기존 구조와 새 구조는 어떻게 달라졌나?</h2>
+  <p class="sub">기존 14차원 선형 밴딧(<code>LinUCB</code>)과 엄격한 FIFO 구조에서 발생하던 <b>선택권 상실·누적 평균 지연·HoL 블로킹·KV preemption</b> 문제를 전면 해결했습니다.</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 940 500" role="img" aria-label="기존 14D LinUCB 구조와 새 Factored Cross-Server Attention RL 구조의 핵심 차이 비교 다이어그램">
+      <defs>
+        <marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="head"/>
+        </marker>
+        <marker id="ah-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="head-ok"/>
+        </marker>
+      </defs>
+
+      <!-- Left: BEFORE -->
+      <rect x="12" y="14" width="435" height="472" rx="14" class="group"/>
+      <rect x="26" y="28" width="407" height="36" rx="8" class="badb"/>
+      <text x="229" y="51" text-anchor="middle" class="t-title">기존 구조 (Before · 14D LinUCB + 엄격 FIFO)</text>
+
+      <!-- Step 1 old -->
+      <rect x="34" y="80" width="391" height="62" rx="10" class="box"/>
+      <text x="50" y="102" class="t-title">① 출력 예측 &amp; 상태 수집 (지연/편향 취약)</text>
+      <text x="50" y="121" class="t-small">• Q4_K_M 예측기 그대로 사용 (보정 없음, MAE ~640토큰)</text>
+      <text x="50" y="136" class="t-small">• vLLM 재시작 이후 누적 평균 속도만 사용 → 속도 저하 감지 지연</text>
+      <line x1="229" y1="142" x2="229" y2="162" class="edge" marker-end="url(#ah-m)"/>
+
+      <!-- Step 2 old -->
+      <rect x="34" y="164" width="391" height="72" rx="10" class="box"/>
+      <text x="50" y="186" class="t-title">② 엄격한 FIFO 대기열 + max_inflight = 2</text>
+      <text x="50" y="205" class="t-small">• 긴 요청(40초) 뒤에 짧은 요청(1.5초)이 줄줄이 블로킹 (HoL)</text>
+      <text x="50" y="220" class="t-small">• vLLM은 동시 4건 가능하나 2건으로 제한 → 혼잡 시 후보 1대뿐</text>
+      <text x="50" y="232" class="t-small">• KV 캐시 포화 여부 미확인 → preemption 폭증</text>
+      <line x1="229" y1="236" x2="229" y2="256" class="edge" marker-end="url(#ah-m)"/>
+
+      <!-- Step 3 old -->
+      <rect x="34" y="258" width="391" height="92" rx="10" class="box"/>
+      <text x="50" y="280" class="t-title">③ 서버별 독립 14차원 선형 LinUCB</text>
+      <text x="50" y="299" class="t-small">• output_tokens + inflight 합산(물리량 혼재), 잔여 작업량 미반영</text>
+      <text x="50" y="314" class="t-small">• 서버 간 비교 없음 (로컬 점수만 독립 계산, 가중치 미공유)</text>
+      <text x="50" y="329" class="t-small">• 영구 누적 행렬 A += xxᵀ → 동적 스로틀링/부하 변화 적응 불가</text>
+      <text x="50" y="344" class="t-small">• 1-step 근시안적 밴딧, 비선형 KV/배칭 간섭 표현 불가</text>
+      <line x1="229" y1="350" x2="229" y2="370" class="edge" marker-end="url(#ah-m)"/>
+
+      <!-- Step 4 old -->
+      <rect x="34" y="372" width="391" height="98" rx="10" class="badb"/>
+      <text x="50" y="394" class="t-title">④ 고분산 보상 &amp; 한계</text>
+      <text x="50" y="413" class="t-body">보상 = −ln(1 + (실행시간 + 대기시간) / 10)</text>
+      <text x="50" y="432" class="t-small">• 과거 대기시간과 요청 고유 길이가 보상의 90%+ 지배 (저 SNR)</text>
+      <text x="50" y="448" class="t-small">• 고부하 시뮬레이션 결과: RR(59.13초) vs LinUCB(59.32초, -0.19초)</text>
+      <text x="50" y="463" class="t-small">  → 사실상 라운드 로빈과 성능 차이 없음</text>
+
+      <!-- Center Arrow -->
+      <path d="M453,245 H485" class="edge ok-line" marker-end="url(#ah-ok)"/>
+      <text x="469" y="236" text-anchor="middle" class="t-label" style="fill:var(--ok)">개선</text>
+
+      <!-- Right: AFTER -->
+      <rect x="493" y="14" width="435" height="472" rx="14" class="group" style="stroke:var(--ok)"/>
+      <rect x="507" y="28" width="407" height="36" rx="8" class="okb"/>
+      <text x="710" y="51" text-anchor="middle" class="t-title">새 구조 (After · Factored Attention RL + RL-Smart)</text>
+
+      <!-- Step 1 new -->
+      <rect x="515" y="80" width="391" height="62" rx="10" class="accent"/>
+      <text x="531" y="102" class="t-title">① 온라인 예측 보정 + 델타/EWMA 순간 속도</text>
+      <text x="531" y="121" class="t-small">• OnlineTokenCalibrator: 카테고리별 실제/예측 비율 자동 보정</text>
+      <text x="531" y="136" class="t-small">• ThroughputTracker(3초 델타 EWMA) + 완료 즉시 speed_ratio 추적</text>
+      <line x1="710" y1="142" x2="710" y2="162" class="edge ok-line" marker-end="url(#ah-ok)"/>
+
+      <!-- Step 2 new -->
+      <rect x="515" y="164" width="391" height="72" rx="10" class="accent"/>
+      <text x="531" y="186" class="t-title">② RL-Smart 대기열 제어 + max_inflight = 4</text>
+      <text x="531" y="205" class="t-small">• KV-Aware Soft Admission Guard (사후 KV 88% 초과 요청 보호)</text>
+      <text x="531" y="220" class="t-small">• Smooth Quadratic Aging으로 기아 없이 짧은 요청 HoL 우회</text>
+      <text x="531" y="232" class="t-small">• Single-Leader 캐시로 Thundering Herd 신경망 중복 호출 제거</text>
+      <line x1="710" y1="236" x2="710" y2="256" class="edge ok-line" marker-end="url(#ah-ok)"/>
+
+      <!-- Step 3 new -->
+      <rect x="515" y="258" width="391" height="92" rx="10" class="violetb"/>
+      <text x="531" y="280" class="t-title">③ 24차원 Factored Cross-Server Attention RL</text>
+      <text x="531" y="299" class="t-small">• 실시간 잔여 Prefill/Decode, 배칭 감속, 사후 KV, 간섭 추정 포함</text>
+      <text x="531" y="314" class="t-small">• 가중치 공유 인코더 + Cross-Server Self-Attention (서버 간 비교)</text>
+      <text x="531" y="329" class="t-small">• 물리 Prior + Bounded Residual Q-Network (4·tanh) → 콜드 스타트 안전</text>
+      <text x="531" y="344" class="t-small">• 순수 NumPy 구현 (CPU 추론 &lt; 5ms, 추가 패키지 의존성 없음)</text>
+      <line x1="710" y1="350" x2="710" y2="370" class="edge ok-line" marker-end="url(#ah-ok)"/>
+
+      <!-- Step 4 new -->
+      <rect x="515" y="372" width="391" height="98" rx="10" class="okb"/>
+      <text x="531" y="394" class="t-title">④ Excess-Cost Factored MDP + 외부효과 학습</text>
+      <text x="531" y="413" class="t-body">보상 = −(초과지연 + 0.55·동시실행 간섭)/10 − 1.8·Preempt</text>
+      <text x="531" y="432" class="t-small">• 요청 고유 길이 제거 → 순수 라우팅 품질만 고신호(고 SNR) 학습</text>
+      <text x="531" y="448" class="t-small">• 서버별 Post-Decision MDP (Whittle 분해) + PER 미니배치 갱신</text>
+      <text x="531" y="463" class="t-small">• 5개 시나리오 평균: RR 59.13초 → 45.96초 (<b>+13.17초 단축</b>)</text>
+    </svg>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>항목</th><th>기존 구조 (Before)</th><th>새 구조 (After)</th></tr></thead>
+      <tbody>
+        <tr><td><b>정책 모델</b></td><td>서버별 독립 14D 선형 <code>LinUCB</code></td><td>가중치 공유 24D <code>FactoredAttentionRL</code> (Cross-Server Self-Attention + Residual Q)</td></tr>
+        <tr><td><b>대기열 스케줄링</b></td><td>엄격한 <code>fifo</code>, <code>max_inflight=2</code></td><td><code>rl_smart</code> (KV 88% Soft Guard + Smooth Quadratic Aging + Single-Leader), <code>max_inflight=4</code></td></tr>
+        <tr><td><b>처리 속도 지표</b></td><td>vLLM 재시작 이후 누적 평균</td><td><code>ThroughputTracker</code> 3초 구간 델타/EWMA + 요청 완료 즉시 <code>speed_ratio</code> 갱신</td></tr>
+        <tr><td><b>출력 토큰 예측</b></td><td>기존 Q4_K_M 예측값 그대로 사용</td><td><code>OnlineTokenCalibrator</code> (Shrinkage EWMA)로 카테고리별 실제/예측 편향 자동 보정</td></tr>
+        <tr><td><b>보상 &amp; 학습</b></td><td>대기+실행시간 로그 보상, 영구 누적 행렬</td><td>고유 길이 제거 Excess-Cost + 동시 실행 간섭 외부효과 + 서버별 Post-Decision MDP + PER</td></tr>
+        <tr><td><b>영속 저장</b></td><td><code>arms</code>(14×14), <code>outcomes</code></td><td>기존 테이블 유지 + <code>rl_models</code> 테이블(신경망 가중치·보정기·학습 메타)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 1. Architecture -->
+<section id="arch">
+  <h2>1. 전체 구성</h2>
+  <p class="sub">모든 요청은 <b>ai 서버의 라우터</b>로 들어갑니다. 라우터가 토큰 계산·예측 보정·RL 매칭을 수행하고 세 서버의 vLLM 중 한 곳으로 전달합니다.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 900 460" role="img" aria-label="전체 시스템 구성도: 사용자가 ai 서버의 라우터로 요청하고, 라우터는 RL-Smart 대기열과 Factored Attention RL로 ai, ai1, ai2 vLLM 중 하나를 선택한다">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="head"/>
+        </marker>
+      </defs>
+
+      <!-- client -->
+      <rect x="18" y="78" width="126" height="80" rx="10" class="box"/>
+      <text x="81" y="111" text-anchor="middle" class="t-title">사용자</text>
+      <text x="81" y="133" text-anchor="middle" class="t-mono">POST /chat</text>
+
+      <!-- ai group -->
+      <rect x="168" y="18" width="430" height="424" rx="14" class="group"/>
+      <text x="188" y="42" class="t-label">ai 서버 (A10G)</text>
+      <line x1="144" y1="118" x2="188" y2="118" class="edge" marker-end="url(#ah)"/>
+
+      <!-- router -->
+      <rect x="190" y="54" width="388" height="150" rx="10" class="accent"/>
+      <text x="384" y="78" text-anchor="middle" class="t-title">라우터 · FastAPI :8008</text>
+      <text x="384" y="96" text-anchor="middle" class="t-mono">vllm_balancer + dispatcher + vllm_rl</text>
+      <g>
+        <rect x="198" y="110" width="88" height="82" rx="8" class="chip"/>
+        <text x="242" y="133" text-anchor="middle" class="t-body">① 유형·토큰</text>
+        <text x="242" y="151" text-anchor="middle" class="t-small">/tokenize</text>
+        <text x="242" y="169" text-anchor="middle" class="t-small">출력 예측</text>
+        <text x="242" y="184" text-anchor="middle" class="t-small">+ 온라인 보정</text>
+
+        <rect x="292" y="110" width="90" height="82" rx="8" class="chip"/>
+        <text x="337" y="133" text-anchor="middle" class="t-body">② RL-Smart</text>
+        <text x="337" y="151" text-anchor="middle" class="t-small">KV 88% Guard</text>
+        <text x="337" y="169" text-anchor="middle" class="t-small">Smooth Aging</text>
+        <text x="337" y="184" text-anchor="middle" class="t-small">Single-Leader</text>
+
+        <rect x="388" y="110" width="94" height="82" rx="8" class="chip"/>
+        <text x="435" y="133" text-anchor="middle" class="t-body">③ Attention</text>
+        <text x="435" y="151" text-anchor="middle" class="t-body">RL 정책</text>
+        <text x="435" y="169" text-anchor="middle" class="t-small">24D 상태</text>
+        <text x="435" y="184" text-anchor="middle" class="t-small">서버 간 비교</text>
+
+        <rect x="488" y="110" width="82" height="82" rx="8" class="chip"/>
+        <text x="529" y="133" text-anchor="middle" class="t-body">④ 델타</text>
+        <text x="529" y="151" text-anchor="middle" class="t-body">EWMA</text>
+        <text x="529" y="169" text-anchor="middle" class="t-small">순간 속도</text>
+        <text x="529" y="184" text-anchor="middle" class="t-small">speed_ratio</text>
+      </g>
+
+      <!-- sqlite -->
+      <path d="M198,260 a85,12 0 0,0 170,0 v66 a85,12 0 0,1 -170,0 z" class="okb"/>
+      <ellipse cx="283" cy="260" rx="85" ry="12" class="okb"/>
+      <text x="283" y="293" text-anchor="middle" class="t-mono" style="fill:var(--ink);font-weight:600">vllm.sqlite3</text>
+      <text x="283" y="311" text-anchor="middle" class="t-small">rl_models (신경망·보정기)</text>
+      <text x="283" y="325" text-anchor="middle" class="t-small">arms + outcomes 기록</text>
+      <line x1="283" y1="204" x2="283" y2="245" class="edge" marker-start="url(#ah)" marker-end="url(#ah)"/>
+      <text x="291" y="230" class="t-small">온라인 학습·저장</text>
+
+      <!-- ai local vllm + agent -->
+      <rect x="404" y="242" width="172" height="72" rx="10" class="violetb"/>
+      <text x="490" y="270" text-anchor="middle" class="t-title">vLLM :8100</text>
+      <text x="490" y="290" text-anchor="middle" class="t-small">Qwen3-8B-AWQ (동시 4건)</text>
+      <line x1="490" y1="204" x2="490" y2="239" class="edge" marker-end="url(#ah)"/>
+
+      <rect x="404" y="344" width="172" height="72" rx="10" class="warnb"/>
+      <text x="490" y="372" text-anchor="middle" class="t-title">상태 수집기 :9109</text>
+      <text x="490" y="393" text-anchor="middle" class="t-small">agent.py · CPU/메모리/GPU</text>
+      <path d="M566,204 V224 H588 V380 H578" class="edge dash" marker-end="url(#ah)"/>
+
+      <!-- ai1 -->
+      <rect x="642" y="18" width="240" height="196" rx="14" class="group"/>
+      <text x="662" y="42" class="t-label">ai1 서버 (A10G)</text>
+      <rect x="662" y="56" width="200" height="64" rx="10" class="violetb"/>
+      <text x="762" y="83" text-anchor="middle" class="t-title">vLLM :8100</text>
+      <text x="762" y="103" text-anchor="middle" class="t-small">Qwen3-8B-AWQ (동시 4건)</text>
+      <rect x="662" y="136" width="200" height="58" rx="10" class="warnb"/>
+      <text x="762" y="170" text-anchor="middle" class="t-title">상태 수집기 :9109</text>
+
+      <!-- ai2 -->
+      <rect x="642" y="242" width="240" height="200" rx="14" class="group"/>
+      <text x="662" y="266" class="t-label">ai2 서버 (A10G)</text>
+      <rect x="662" y="280" width="200" height="64" rx="10" class="violetb"/>
+      <text x="762" y="307" text-anchor="middle" class="t-title">vLLM :8100</text>
+      <text x="762" y="327" text-anchor="middle" class="t-small">Qwen3-8B-AWQ (동시 4건)</text>
+      <rect x="662" y="362" width="200" height="58" rx="10" class="warnb"/>
+      <text x="762" y="396" text-anchor="middle" class="t-title">상태 수집기 :9109</text>
+
+      <!-- tunnels -->
+      <line x1="578" y1="90" x2="659" y2="90" class="edge" marker-end="url(#ah)"/>
+      <text x="618" y="82" text-anchor="middle" class="t-mono">18100</text>
+      <path d="M578,174 C616,174 616,312 659,312" class="edge" marker-end="url(#ah)"/>
+      <text x="612" y="166" text-anchor="middle" class="t-mono">28100</text>
+    </svg>
+  </div>
+  <div class="legend">
+    <span><i></i>요청 전달</span>
+    <span><i class="dot"></i>상태 조회 (3초마다, 델타 EWMA 계산)</span>
+    <span><code>18100</code>/<code>28100</code>: ai1·ai2 vLLM SSH 터널 포트</span>
+  </div>
+</section>
+
+<!-- 2. Journey -->
+<section id="journey">
+  <h2>2. 요청 한 건의 흐름</h2>
+  <p class="sub">API 규격은 기존과 100% 호환됩니다. 내부적으로 <b>예측 보정 → RL-Smart 대기열 매칭 → Cross-Server Attention 선택 → Excess-Cost 온라인 학습</b>이 추가되었습니다.</p>
+  <ol class="steps">
+    <li>
+      <b class="h">요청 받기 &amp; 질문 유형 분류</b>
+      <code>/chat</code> 또는 <code>/chat/stream</code>으로 <code>messages</code>를 받고, <code>category</code>가 없으면 TF-IDF 선형 분류기로 20개 유형 중 하나를 고릅니다.
+      <div class="where">vllm_balancer.py · prepare() / category.py</div>
+    </li>
+    <li>
+      <b class="h">입력 토큰 계산 &amp; 출력 토큰 예측·온라인 보정</b>
+      정상 서버의 vLLM <code>/tokenize</code>로 정확한 입력 토큰 수를 계산한 뒤, 기존 예측기의 출력 토큰 예측값을 <code>OnlineTokenCalibrator</code>로 보정해(카테고리별 실제/예측 비율, ±10% dead-zone shrinkage) 스케줄링에 사용합니다.
+      <div class="where">vllm_balancer.py · prepare() / vllm_rl.py · OnlineTokenCalibrator</div>
+    </li>
+    <li>
+      <b class="h">RL-Smart 대기열 매칭 &amp; KV 캐시 보호</b>
+      대기열 앞쪽 윈도우(최대 12건)에서 사후 KV 캐시가 88%를 넘길 위험한 조합은 건너뛰고(<code>KV Admission Guard</code>), Smooth Quadratic Aging과 RL 점수를 결합해 지금 가용 서버와 가장 궁합이 맞는 요청을 Single-Leader 캐시로 1회 선택합니다.
+      <div class="where">dispatcher.py · Dispatcher.reserve() / _pick_smart_waiter()</div>
+    </li>
+    <li>
+      <b class="h">Factored Cross-Server Attention RL로 서버 선택</b>
+      세 서버의 24차원 실시간 상태를 공유 인코더와 Cross-Server Self-Attention에 통과시켜 상대적 부하·간섭·속도를 비교하고, 물리 Prior + Residual Q 점수가 가장 높은 서버를 선택합니다.
+      <div class="where">vllm_rl.py · FactoredAttentionRL.select_server()</div>
+    </li>
+    <li>
+      <b class="h">vLLM에 전달</b>
+      선택한 서버의 <code>/v1/chat/completions</code>를 호출합니다(temperature 0.7, top_p 0.9, seed 42).
+      <div class="where">vllm_balancer.py · chat() / chat_stream()</div>
+    </li>
+    <li class="learn">
+      <b class="h">초과 지연(Excess-Cost) 학습 · 속도 비율 · 보정기 갱신</b>
+      요청 완료 시 대기 시간을 제외한 순수 실행 시간과 실제 토큰 수로 ① 서버별 <code>speed_ratio</code> EWMA, ② 출력 토큰 보정기 비율, ③ 같은 서버 동시 실행 요청의 간섭 외부효과(Co-Runner Externality), ④ PER 기반 Factored Post-Decision MDP 신경망을 갱신하고 <code>vllm.sqlite3</code>에 저장합니다.
+      <div class="where">vllm_rl.py · observe_complete() / _train_step()</div>
+    </li>
+  </ol>
+</section>
+
+<!-- 3. Monitor -->
+<section id="monitor">
+  <h2>3. 서버 상태 수집 (구간 델타 + EWMA)</h2>
+  <p class="sub">3초마다 호스트와 vLLM 지표를 수집하되, 기존 누적 평균의 둔감함을 해결하기 위해 <b>직전 폴링과의 차이(델타)로 순간 처리 속도 EWMA</b>를 계산합니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>출처</th><th>수집 지표</th><th>새 구조에서의 활용</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag host">상태 수집기</span><br><code>:9109/metrics</code></td><td>CPU, 메모리, GPU 사용률·VRAM</td><td>24D 상태 입력 + 비정상 노드 차단</td></tr>
+        <tr><td><span class="tag engine">vLLM /metrics</span></td><td>실행·대기 건수, KV 캐시 사용률, 누적 토큰·시간 합계</td><td><code>ThroughputTracker</code>가 이전 폴링과의 델타로 <code>ewma_input/output_tokens_per_second</code> 계산 (vLLM 재시작 시 카운터 감소 감지 후 자동 리셋)</td></tr>
+        <tr><td><span class="tag rl">라우터 실시간</span><br><code>active_work</code> &amp; <code>rl</code></td><td>진행 중 요청의 입력·보정 출력·경과시간, 완료 직후 관측 속도</td><td>3초 폴링 공백을 메우는 실시간 잔여 Prefill/Decode, 사후 KV(<code>est_kv_after</code>), 서버별 <code>speed_ratio</code> 즉시 갱신</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caption">코드: <code>vllm_monitor.py · ThroughputTracker</code>, <code>workload.py · estimate_server_workload()</code></p>
+</section>
+
+<!-- 4. Dispatch -->
+<section id="dispatch">
+  <h2>4. RL-Smart 대기열과 후보 고르기</h2>
+  <p class="sub"><code>queue_strategy="rl_smart"</code>(운영 권장)와 기존 <code>"fifo"</code>(하위 호환)를 설정으로 선택합니다. <code>max_inflight</code>는 vLLM <code>--max-num-seqs 4</code>에 맞춰 서버당 4건으로 정렬했습니다.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 920 340" role="img" aria-label="RL-Smart 디스패처 흐름도: 대기열 윈도우 12건 검사, KV 88% Soft Admission Guard, Smooth Quadratic Aging과 RL 점수 결합, Single-Leader 캐시로 서버 예약">
+      <defs>
+        <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="head"/>
+        </marker>
+      </defs>
+
+      <rect x="12" y="38" width="112" height="58" rx="10" class="box"/>
+      <text x="68" y="64" text-anchor="middle" class="t-title">요청 도착</text>
+      <text x="68" y="83" text-anchor="middle" class="t-small">보정 출력 포함</text>
+      <line x1="124" y1="67" x2="152" y2="67" class="edge" marker-end="url(#ah2)"/>
+
+      <rect x="154" y="32" width="166" height="70" rx="10" class="accent"/>
+      <text x="237" y="56" text-anchor="middle" class="t-title">대기열 윈도우 (≤12)</text>
+      <text x="237" y="74" text-anchor="middle" class="t-small">Single-Leader 캐시</text>
+      <text x="237" y="90" text-anchor="middle" class="t-small">(웨이브당 1회만 평가)</text>
+      <line x1="320" y1="67" x2="348" y2="67" class="edge" marker-end="url(#ah2)"/>
+
+      <rect x="350" y="20" width="218" height="94" rx="10" class="warnb"/>
+      <text x="459" y="42" text-anchor="middle" class="t-title">후보 서버 &amp; KV Guard</text>
+      <text x="366" y="63" class="t-body">✓ 정상 &amp; 12초 이내 &amp; inflight &lt; 4</text>
+      <text x="366" y="82" class="t-body">✓ 유휴 서버이거나 사후 KV ≤ 88%</text>
+      <text x="366" y="101" class="t-small">  (대기 15초 이상 시 Guard 자동 해제)</text>
+      <line x1="568" y1="67" x2="596" y2="67" class="edge" marker-end="url(#ah2)"/>
+
+      <rect x="598" y="20" width="308" height="94" rx="10" class="violetb"/>
+      <text x="752" y="43" text-anchor="middle" class="t-title">요청-서버 통합 효용 (Utility)</text>
+      <text x="752" y="65" text-anchor="middle" class="t-mono">util = −(예상완료/8.5) + 1.15·Q_RL + aging</text>
+      <text x="752" y="85" text-anchor="middle" class="t-small">aging = 0.08·대기초 + 0.008·대기초² (기아 방지)</text>
+      <text x="752" y="102" text-anchor="middle" class="t-small">→ 짧은 요청은 HoL 우회, 오래된 요청은 우선 확보</text>
+
+      <!-- Decision yes -->
+      <line x1="752" y1="114" x2="752" y2="174" class="edge" marker-end="url(#ah2)"/>
+      <text x="760" y="148" class="t-label">매칭 성공</text>
+      <rect x="628" y="176" width="250" height="72" rx="10" class="okb"/>
+      <text x="753" y="202" text-anchor="middle" class="t-title">최적 서버 선택 &amp; 원자적 예약</text>
+      <text x="753" y="222" text-anchor="middle" class="t-small">active +1 · active_work 등록 · RL 컨텍스트 저장</text>
+      <text x="753" y="238" text-anchor="middle" class="t-small">캐시 무효화 후 다음 대기자 알림</text>
+
+      <!-- Wait path -->
+      <path d="M459,114 V174" class="edge" marker-end="url(#ah2)"/>
+      <text x="467" y="148" class="t-label">안전 서버 없음</text>
+      <rect x="300" y="176" width="276" height="66" rx="10" class="box"/>
+      <text x="438" y="202" text-anchor="middle" class="t-title">대기 (0.5초 주기 재평가)</text>
+      <text x="438" y="222" text-anchor="middle" class="t-small">요청 완료·상태 갱신 시 즉시 깨어나 재매칭</text>
+      <path d="M300,209 H237 V104" class="edge dash" marker-end="url(#ah2)"/>
+
+      <line x1="438" y1="242" x2="438" y2="274" class="edge" marker-end="url(#ah2)"/>
+      <text x="446" y="264" class="t-label">120초 초과</text>
+      <rect x="348" y="276" width="180" height="44" rx="10" class="badb"/>
+      <text x="438" y="303" text-anchor="middle" class="t-body">503 시간 초과</text>
+    </svg>
+  </div>
+  <p class="caption">긴 요청이 KV 88%를 넘길 상황이면 잠깐 건너뛰고 뒤의 짧은 요청이 먼저 통과하도록 허용해 Head-of-Line 블로킹과 KV preemption을 동시에 줄입니다. <code>queue_strategy="fifo"</code>로 설정하면 기존 FIFO 동작을 그대로 유지합니다.</p>
+</section>
+
+<!-- 5. Policy -->
+<section id="policy">
+  <h2>5. 서버 선택 정책: Factored Cross-Server Attention RL</h2>
+  <p class="sub">운영 기본 정책이 <code>linucb</code>에서 <b><code>rl_attn</code></b>으로 업그레이드되었습니다. 기존 정책들도 비교·호환용으로 모두 유지됩니다.</p>
+  <div class="cols">
+    <div class="card policy-on">
+      <h4>rl_attn (새 운영 기본값)</h4>
+      <p style="margin:0;font-size:14.5px">24차원 실시간 상태 + Cross-Server Self-Attention + 연속 배칭 물리 Prior + Residual Q-Network. 서버 간 상대 비교와 비선형 간섭을 학습합니다.</p>
+    </div>
+    <div class="card">
+      <h4>linucb · shortest_predicted</h4>
+      <p style="margin:0;font-size:14.5px">기존 14차원 선형 밴딧과 예상 완료시간 기준 정책. 델타 EWMA 속도를 우선 참조하도록 소폭 보완해 비교 기준으로 유지합니다.</p>
+    </div>
+    <div class="card">
+      <h4>least_inflight · round_robin</h4>
+      <p style="margin:0;font-size:14.5px">진행 중 요청 수 최소 정책과 순환 배분 정책. 성능 벤치마크의 베이스라인으로 사용합니다.</p>
+    </div>
+  </div>
+
+  <h3>Factored Cross-Server Attention RL 신경망 구조</h3>
+  <p>모든 서버가 동일한 인코더 가중치를 공유(데이터 효율 3배)하고, <b>Cross-Server Self-Attention</b>으로 다른 서버 대비 상대적 속도·KV 여유를 직접 비교합니다. 최종 점수는 물리 기반 초과 비용(Prior)에 신경망의 비선형 잔차 보정(<code>4·tanh</code>)을 더해 콜드 스타트에서도 안전합니다.</p>
+  <div class="formula">Q(S, i) = PhysicsPrior(S, i) + 4 · tanh( Net_Attn(X, g)_i / 4 )&nbsp;&nbsp;&nbsp;&nbsp;[X ∈ ℝ^(N×24), g ∈ ℝ^4]</div>
+
+  <div class="diagram">
+    <svg viewBox="0 0 920 265" role="img" aria-label="Factored Cross-Server Attention RL 신경망 구조도: 서버별 24D 입력, 가중치 공유 Residual 인코더, Cross-Server Self-Attention과 Mean/Max 풀링, Physics Prior와 Residual Q 합산">
+      <defs>
+        <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="head-accent"/>
+        </marker>
+      </defs>
+
+      <!-- Inputs -->
+      <rect x="14" y="24" width="136" height="52" rx="8" class="box"/>
+      <text x="82" y="47" text-anchor="middle" class="t-title">ai (24D 상태)</text>
+      <text x="82" y="64" text-anchor="middle" class="t-small">실시간 작업량·KV·속도</text>
+
+      <rect x="14" y="92" width="136" height="52" rx="8" class="box"/>
+      <text x="82" y="115" text-anchor="middle" class="t-title">ai1 (24D 상태)</text>
+      <text x="82" y="132" text-anchor="middle" class="t-small">실시간 작업량·KV·속도</text>
+
+      <rect x="14" y="160" width="136" height="52" rx="8" class="box"/>
+      <text x="82" y="183" text-anchor="middle" class="t-title">ai2 (24D 상태)</text>
+      <text x="82" y="200" text-anchor="middle" class="t-small">실시간 작업량·KV·속도</text>
+
+      <rect x="14" y="222" width="136" height="32" rx="8" class="warnb"/>
+      <text x="82" y="242" text-anchor="middle" class="t-small" style="fill:var(--ink)">전역 g (4D: 큐·부하·토큰)</text>
+
+      <!-- Shared Encoder -->
+      <line x1="150" y1="50" x2="184" y2="50" class="edge accent-line" marker-end="url(#ah3)"/>
+      <line x1="150" y1="118" x2="184" y2="118" class="edge accent-line" marker-end="url(#ah3)"/>
+      <line x1="150" y1="186" x2="184" y2="186" class="edge accent-line" marker-end="url(#ah3)"/>
+
+      <rect x="186" y="24" width="144" height="188" rx="10" class="accent"/>
+      <text x="258" y="56" text-anchor="middle" class="t-title">가중치 공유</text>
+      <text x="258" y="76" text-anchor="middle" class="t-title">Residual 인코더</text>
+      <text x="258" y="102" text-anchor="middle" class="t-mono">SiLU(X·W1+b1)</text>
+      <text x="258" y="122" text-anchor="middle" class="t-mono">+ SiLU(h1·W2+b2)</text>
+      <text x="258" y="150" text-anchor="middle" class="t-small">h_i ∈ ℝ^40</text>
+      <text x="258" y="170" text-anchor="middle" class="t-small">순열 동변성 보장</text>
+      <text x="258" y="188" text-anchor="middle" class="t-small">(서버 수 확장 가능)</text>
+
+      <!-- Cross-Server Attention + Pooling -->
+      <line x1="330" y1="118" x2="366" y2="118" class="edge accent-line" marker-end="url(#ah3)"/>
+      <rect x="368" y="24" width="184" height="188" rx="10" class="violetb"/>
+      <text x="460" y="52" text-anchor="middle" class="t-title">Cross-Server</text>
+      <text x="460" y="72" text-anchor="middle" class="t-title">Self-Attention</text>
+      <text x="460" y="98" text-anchor="middle" class="t-mono">softmax(Q·Kᵀ/√20)·V</text>
+      <rect x="384" y="114" width="152" height="40" rx="6" class="box"/>
+      <text x="460" y="132" text-anchor="middle" class="t-small">Mean(h) + Max(h) + g</text>
+      <text x="460" y="147" text-anchor="middle" class="t-small">클러스터 전역 요약</text>
+      <text x="460" y="176" text-anchor="middle" class="t-small">상대 표현 z_i 결합:</text>
+      <text x="460" y="194" text-anchor="middle" class="t-mono">[h_i, attn_i, h_i−h̄, ctx]</text>
+
+      <!-- Global g into Attention/Pooling -->
+      <path d="M150,238 H460 V214" class="edge dash" marker-end="url(#ah3)"/>
+
+      <!-- Residual Q Head + Physics Prior -->
+      <line x1="552" y1="90" x2="588" y2="90" class="edge accent-line" marker-end="url(#ah3)"/>
+      <rect x="590" y="24" width="154" height="106" rx="10" class="accent"/>
+      <text x="667" y="52" text-anchor="middle" class="t-title">Residual Q Head</text>
+      <text x="667" y="74" text-anchor="middle" class="t-mono">4 · tanh(raw / 4)</text>
+      <text x="667" y="96" text-anchor="middle" class="t-small">비선형 간섭·KV 절벽·</text>
+      <text x="667" y="113" text-anchor="middle" class="t-small">미래 혼잡 보정 학습</text>
+
+      <rect x="590" y="144" width="154" height="68" rx="10" class="warnb"/>
+      <text x="667" y="168" text-anchor="middle" class="t-title">Physics Prior</text>
+      <text x="667" y="187" text-anchor="middle" class="t-small">연속 배칭 초과지연 +</text>
+      <text x="667" y="202" text-anchor="middle" class="t-small">동시 간섭 + KV 위험도</text>
+
+      <!-- Sum & Argmax -->
+      <line x1="744" y1="77" x2="782" y2="108" class="edge accent-line" marker-end="url(#ah3)"/>
+      <line x1="744" y1="178" x2="782" y2="146" class="edge accent-line" marker-end="url(#ah3)"/>
+      <rect x="784" y="78" width="122" height="96" rx="10" class="okb"/>
+      <text x="845" y="106" text-anchor="middle" class="t-title">Q_i 합산</text>
+      <text x="845" y="126" text-anchor="middle" class="t-small">가용 서버 마스킹</text>
+      <text x="845" y="144" text-anchor="middle" class="t-small">ε-Boltzmann 탐색</text>
+      <text x="845" y="162" text-anchor="middle" class="t-title" style="fill:var(--ok)">최적 1대 선택</text>
+    </svg>
+  </div>
+
+  <h3>24차원 서버 상태 특성 (<code>vllm_rl.py · build_server_features</code>)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>그룹</th><th>포함 특성 (인덱스)</th><th>출처</th><th>역할</th></tr></thead>
+      <tbody>
+        <tr><td><b>기본·가용성</b></td><td>상수항(0), 선택 가능 여부(1), <code>inflight/max_inflight</code>(2)</td><td><span class="tag req">라우터</span></td><td>서버 슬롯 점유율과 마스킹 맥락</td></tr>
+        <tr><td><b>vLLM 엔진·KV</b></td><td>실행 중(3), 대기 중(4), 폴링 KV(5), <b>사후 예상 KV(6)</b>, <b>KV 오버플로우 위험(7)</b></td><td><span class="tag engine">vLLM</span>+<span class="tag rl">추정</span></td><td>KV 캐시 포화·preemption 절벽 사전 감지</td></tr>
+        <tr><td><b>호스트 자원</b></td><td>GPU 사용률(8), GPU 메모리 비율(9), CPU 사용률(10)</td><td><span class="tag host">호스트</span></td><td>외부 백그라운드 부하·스로틀링 포착</td></tr>
+        <tr><td><b>실시간 속도</b></td><td>입력 EWMA(11), 출력 EWMA(12), <b>라우터 관측 <code>speed_ratio</code>(13)</b></td><td><span class="tag rl">이중 추적</span></td><td>특정 서버 성능 저하 시 1~2건 내 즉각 우회</td></tr>
+        <tr><td><b>요청·잔여 작업</b></td><td>입력 토큰(14), 보정 출력(15), 잔여 Prefill(16), 잔여 Decode(17), 잔여 시간 합(18), 최소 잔여 시간(19)</td><td><span class="tag rl">workload.py</span></td><td>진행 중인 요청이 짧은지 긴지 실시간 구분</td></tr>
+        <tr><td><b>간섭·혼합 마찰</b></td><td>예상 초과 지연(20), 동시 실행 간섭 비용(21), 장·단문 혼합 마찰(22), 진행 중 장문 건수(23)</td><td><span class="tag rl">물리 모델</span></td><td>Prefill-Decode 간섭 및 Fast/Heavy 레인 분리</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 6. Learn -->
+<section id="learn">
+  <h2>6. Excess-Cost 보상과 온라인 학습</h2>
+  <p class="sub">요청 자체의 고유 길이(50토큰 vs 3,400토큰)를 빼서 <b>순수 라우팅 품질(초과 지연 + 동시 실행 간섭 + Preemption)</b>만 학습합니다. 또한 클러스터 전역 버스트 노이즈를 피하기 위해 <b>선택한 서버 자신의 다음 전이</b>만 연결하는 Factored Post-Decision MDP를 사용합니다.</p>
+  <div class="formula">r_t = −( max(0, T_service − T_ideal) + 0.55 · CoRunnerExternality ) / 10 − 1.8 · Preemptions &nbsp;&nbsp;(실패 = −6.0)</div>
+  <div class="formula">TD 타깃: y_t = r_t + 0.35 · exp(−0.12 · Δt) · Q_target(S'_server, a)&nbsp;&nbsp;&nbsp;&nbsp;(Huber Loss + PER + AdamW)</div>
+
+  <h3>저장 구조 (<code>vllm.sqlite3</code>)</h3>
+  <div class="cols">
+    <div class="card ok-card">
+      <h4><code>rl_models</code> 테이블 · 신규 RL 영속화</h4>
+      <ul>
+        <li><code>weights</code>: Online / Target 신경망 가중치 JSON</li>
+        <li><code>meta</code>: 스텝·업데이트 수, <code>OnlineTokenCalibrator</code> 비율, 최근 <code>speed_ratios</code> (10분 경과 시 자동 초기화)</li>
+        <li><code>apply_policy.py</code>로 백업 후 운영 DB 안전 이관 지원</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4><code>arms</code> · <code>outcomes</code> 테이블 · 호환 유지</h4>
+      <ul>
+        <li><code>arms</code>: 기존 14D LinUCB 행렬(<code>A</code>, <code>b</code>, <code>n</code>) 유지</li>
+        <li><code>outcomes</code>: 모든 요청의 토큰·지연·대기시간·보상 기록 유지</li>
+        <li><code>training_enabled=false</code> 시 가중치 갱신 없이 평가 전용 실행</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 7. API -->
+<section id="api">
+  <h2>7. API</h2>
+  <p class="sub">기존 엔드포인트와 요청/응답 스키마는 100% 동일하며, <code>GET /status</code>에 <code>queue_strategy</code>와 <code>rl</code> 실시간 학습 지표가 추가되었습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>엔드포인트</th><th>하는 일</th><th>주요 응답</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /chat</code></td><td>질문을 받아 RL-Smart 매칭으로 서버를 고르고 답변 반환</td><td><code>server_id</code>, <code>input_tokens</code>, <code>category</code>, <code>predicted_output_tokens</code>, <code>token_count_matches</code>, <code>queue_seconds</code>, <code>vllm_response</code></td></tr>
+        <tr><td><code>POST /chat/stream</code></td><td>같은 처리를 수행하고 NDJSON 스트림으로 전송</td><td><code>routed</code> → <code>chunk</code>… → <code>complete</code> (오류 시 <code>error</code>)</td></tr>
+        <tr><td><code>POST /classify</code></td><td>질문 유형만 분류 (<code>{"text": "..."}</code>)</td><td><code>category</code>, <code>score</code>, <code>truncated</code></td></tr>
+        <tr><td><code>GET /status</code></td><td>서버 지표·대기열·RL 학습 상태를 한 번에 조회</td><td><code>policy</code>, <code>queue_strategy</code>, <code>rl</code>(updates, epsilon, speed_ratios, calibrator), <code>servers</code>, <code>inflight</code>, <code>estimated_work</code>, <code>queue</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <pre># 오프라인 시뮬레이터로 5초 워밍업 후 벤치마크 실행
+python sim_benchmark.py --max-inflight 4 --export-db warm_rl.sqlite3 --output reports/rl_architecture_benchmark.json
+
+# 전체 단위·통합 테스트 실행 (28개)
+python -m unittest test_round test_vllm test_rl -q</pre>
+</section>
+
+<!-- 8. Results -->
+<section id="results">
+  <h2>8. 검증 결과</h2>
+  <div class="cols">
+    <div class="card ok-card">
+      <h4>시뮬레이션 벤치마크 (5개 고부하 시나리오)</h4>
+      <p style="margin:0;font-size:14.5px">3×A10G vLLM 연속 배칭 시뮬레이터(<code>max_inflight=4</code>, 3시드×220건)에서 라운드 로빈 대비 평균 <b>+13.17초 단축 (-22.3%)</b>, 편향 오차 시나리오 최대 <b>+17.83초</b> 개선.</p>
+    </div>
+    <div class="card">
+      <h4>단위·동시성 통합 테스트</h4>
+      <p style="margin:0;font-size:14.5px"><code>test_round</code> + <code>test_vllm</code> + <code>test_rl</code> <b>28/28 통과</b> (수치 미분 역전파 검증, 순열 동변성, &lt;5ms 추론, Single-Leader 동시성 16건, FastAPI 통합).</p>
+    </div>
+    <div class="card">
+      <h4>과거 실서버 소규모 시험 (2026-11-09)</h4>
+      <p style="margin:0;font-size:14.5px">영어 SQuAD 24건(평균 1.9초 초경량, 대기 0.0004초): RR 1.901초 vs 기존 LinUCB 1.849초. 입력 토큰 일치율 100%(9/9), 기존 예측기 MAE 640토큰.</p>
+    </div>
+  </div>
+
+  <h3>5개 고부하 시나리오 평균 응답 시간 (시뮬레이션, <code>max_inflight=4</code>)</h3>
+  <div class="bars" role="img" aria-label="5개 시나리오 평균 응답 시간: 기존 LinUCB 59.32초, 라운드 로빈 59.13초, RL FIFO 56.32초, 새 RL+Smart 45.96초">
+    <div class="bar-row"><span>기존 LinUCB (14D)</span><div class="bar-track"><div class="bar-fill" style="width:98.9%"></div></div><span class="v">59.32초</span></div>
+    <div class="bar-row"><span>라운드 로빈 (FIFO)</span><div class="bar-track"><div class="bar-fill" style="width:98.5%"></div></div><span class="v">59.13초</span></div>
+    <div class="bar-row"><span>Shortest-Predicted</span><div class="bar-track"><div class="bar-fill" style="width:95.1%"></div></div><span class="v">57.08초</span></div>
+    <div class="bar-row"><span>RL (<code>rl_attn</code> + FIFO)</span><div class="bar-track"><div class="bar-fill hi" style="width:93.9%"></div></div><span class="v">56.32초</span></div>
+    <div class="bar-row"><span><b>새 RL + RL-Smart</b></span><div class="bar-track"><div class="bar-fill ok" style="width:76.6%"></div></div><span class="v" style="color:var(--ok)">45.96초</span></div>
+    <div class="scale"><div></div><div><span>0초</span><span>20초</span><span>40초</span><span>60초</span></div><div></div></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>시나리오 (3시드 × 220건 평균)</th><th class="num">Round-Robin</th><th class="num">기존 LinUCB</th><th class="num">RL (FIFO)</th><th class="num"><b>RL + RL-Smart</b></th><th class="num">RR 대비 단축</th></tr></thead>
+      <tbody>
+        <tr><td><code>mixed_heavy_burst</code> (장·단문 혼합 버스트)</td><td class="num">33.33초</td><td class="num">30.29초</td><td class="num">30.04초</td><td class="num"><b>22.67초</b></td><td class="num" style="color:var(--ok);font-weight:700">+10.65초</td></tr>
+        <tr><td><code>kv_pressure</code> (장문 RAG · KV 압박)</td><td class="num">70.37초</td><td class="num">72.61초</td><td class="num">67.60초</td><td class="num"><b>59.66초</b></td><td class="num" style="color:var(--ok);font-weight:700">+10.71초</td></tr>
+        <tr><td><code>dynamic_slowdown</code> (서버 동적 속도 저하)</td><td class="num">47.40초</td><td class="num">48.05초</td><td class="num">43.68초</td><td class="num"><b>32.83초</b></td><td class="num" style="color:var(--ok);font-weight:700">+14.57초</td></tr>
+        <tr><td><code>realistic_prod</code> (종합 프로덕션)</td><td class="num">72.27초</td><td class="num">71.08초</td><td class="num">68.99초</td><td class="num"><b>60.18초</b></td><td class="num" style="color:var(--ok);font-weight:700">+12.09초</td></tr>
+        <tr><td><code>realistic_prod_biased</code> (Q4_K_M→AWQ 편향)</td><td class="num">72.27초</td><td class="num">74.58초</td><td class="num">71.30초</td><td class="num"><b>54.44초</b></td><td class="num" style="color:var(--ok);font-weight:700">+17.83초</td></tr>
+        <tr style="background:var(--surface-2)"><td><b>5개 시나리오 전체 평균</b></td><td class="num"><b>59.13초</b></td><td class="num"><b>59.32초</b></td><td class="num"><b>56.32초</b></td><td class="num"><b>45.96초</b></td><td class="num" style="color:var(--ok);font-weight:700"><b>+13.17초</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <b>해석 주의:</b> 위 5개 시나리오 표는 원격 <code>ai</code> 서버 연결이 불가한 상태에서 기존 실측 지표에 보정한 시뮬레이터(<code>sim_benchmark.py</code>)로 측정한 결과입니다. 실제 A10G 3대 운영 클러스터에서는 트래픽 동시성·장단문 비율·실제 예측기 오차에 따라 단축 폭이 달라질 수 있으므로, 서버 접속 후 <code>vllm_compare.py</code>로 실측 검증이 필요합니다. 상세: <code>reports/rl_architecture_benchmark.json</code>
+  </div>
+</section>
+
+<!-- 9. Limits -->
+<section id="limits">
+  <h2>9. 한계와 다음 단계</h2>
+  <div class="cols">
+    <div class="card">
+      <h4>남은 한계</h4>
+      <ul>
+        <li>새 <code>rl_attn</code> + <code>rl_smart</code> 구조의 성능 검증은 현재 시뮬레이터 기반이며, 실서버 3대 고부하 실측이 남아 있습니다.</li>
+        <li>출력 예측기 자체는 아직 이전 Q4_K_M 모델이므로, 온라인 보정기가 비율을 보정하더라도 AWQ 실데이터 기반 재학습(텍스트 포함 구간/회귀 모델)이 추가 개선 여지가 큽니다.</li>
+        <li>vLLM 내부 개별 요청의 정확한 prefill/decode 완료 시점은 외부 지표로 직접 보이지 않아 라우터 추정치를 사용합니다.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>실서버 적용 절차</h4>
+      <ul>
+        <li><code>python sim_benchmark.py --export-db warm_rl.sqlite3</code>로 초기 가중치 워밍업 생성</li>
+        <li>운영 설정에 <code>policy="rl_attn"</code>, <code>queue_strategy="rl_smart"</code>, <code>max_inflight=4</code> 반영</li>
+        <li>실제 장·단문 혼합 워크로드(동시성 8~16)에서 <code>vllm_compare.py</code>로 <code>rl_attn</code> vs <code>round_robin(fifo)</code> 반복 실측</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 10. Files -->
+<section id="files">
+  <h2>10. 파일 지도</h2>
+  <p class="sub">새 구조를 이해하려면 <code>vllm_rl.py</code> → <code>dispatcher.py</code> → <code>workload.py</code> → <code>vllm_balancer.py</code> 순서를 추천합니다.</p>
+  <div class="files">
+    <div class="card">
+      <h4>운영 경로 (라우터 · 핵심 RL)</h4>
+      <dl>
+        <dt>vllm_rl.py <span class="tag rl">NEW</span></dt><dd>24D 상태, Factored Cross-Server Attention RL, Excess-Cost MDP, PER, OnlineTokenCalibrator, SQLite 영속화</dd>
+        <dt>dispatcher.py <span class="tag req">UPGRADED</span></dt><dd>RL-Smart 대기열(KV 88% Soft Guard + Smooth Quadratic Aging + Single-Leader 캐시) 및 FIFO 하위 호환</dd>
+        <dt>workload.py <span class="tag req">UPGRADED</span></dt><dd>연속 배칭 감속·Prefill/Decode 단계·동시 간섭·사후 KV 위험도 추정</dd>
+        <dt>vllm_monitor.py <span class="tag req">UPGRADED</span></dt><dd>vLLM 지표 수집 + <code>ThroughputTracker</code> 구간 델타/EWMA 순간 속도 계산</dd>
+        <dt>vllm_balancer.py</dt><dd>FastAPI 앱. 요청 준비, RL-Smart 예약, 전달, 온라인 RL 학습, <code>/status</code> 지표</dd>
+        <dt>vllm_bandit.py · monitor.py · category.py</dt><dd>14D LinUCB(하위 호환), 설정 검증, 질문 유형 분류</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h4>벤치마크 · 테스트 · 배포</h4>
+      <dl>
+        <dt>sim_benchmark.py <span class="tag rl">NEW</span></dt><dd>3×A10G vLLM 연속 배칭 시뮬레이터 벤치마크 및 오프라인 워밍업(<code>--export-db</code>)</dd>
+        <dt>test_rl.py <span class="tag rl">NEW</span></dt><dd>수치 미분 역전파, 순열 동변성, 보정기, Single-Leader 동시성, FastAPI 통합 테스트</dd>
+        <dt>test_round.py · test_vllm.py</dt><dd>기존 17개 단위 테스트 (총 28/28 통과)</dd>
+        <dt>vllm_compare.py · evaluate_squad.py</dt><dd>실서버 정책 공정 비교 (<code>rl_attn</code>은 <code>rl_smart</code>, 베이스라인은 <code>fifo</code> 자동 적용)</dd>
+        <dt>apply_policy.py</dt><dd>학습 DB의 <code>arms</code>·<code>outcomes</code>·<code>rl_models</code>를 백업 후 운영 DB에 안전 이관</dd>
+        <dt>reports/rl_architecture_benchmark.json <span class="tag rl">NEW</span></dt><dd>5개 시나리오 아키텍처 벤치마크 원자료</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- Glossary -->
+<section id="glossary">
+  <h2>용어</h2>
+  <div class="glossary">
+    <div><b>Cross-Server Self-Attention</b>세 서버의 상태를 서로 직접 비교해 "어느 서버가 상대적으로 더 빠르고 여유 있는지" 포착하는 신경망 모듈입니다.</div>
+    <div><b>Factored Post-Decision MDP</b>클러스터 전체의 외생 버스트 노이즈 대신, 선택한 서버 자신의 다음 상태 전이만 부트스트래핑해 안정적으로 학습하는 강화학습 구조입니다.</div>
+    <div><b>Excess-Cost 보상</b>요청 자체의 고유 길이 시간을 제외하고, 서버 혼잡·간섭·preemption으로 인해 추가로 발생한 지연만 페널티로 주는 저분산 보상 설계입니다.</div>
+    <div><b>KV Admission Guard</b>새 요청을 넣었을 때 예상 KV 캐시 사용률이 88%를 넘기면 무리하게 투입하지 않아 vLLM preemption 폭증을 막는 보호 장치입니다.</div>
+    <div><b>Smooth Quadratic Aging</b>짧은 요청이 긴 요청 뒤에서 막히지 않도록 우선 처리하되, 오래 기다린 요청의 우선순위를 제곱 곡선으로 높여 기아(starvation)를 방지합니다.</div>
+    <div><b>OnlineTokenCalibrator</b>기존 예측기의 출력 토큰 추정치와 실제 vLLM 생성 토큰의 비율을 카테고리별로 온라인 추적해 체계적 편향을 자동 교정합니다.</div>
+  </div>
+</section>
+
+<footer>이 문서는 최신 코드베이스와 벤치마크 리포트를 바탕으로 작성했습니다. 시뮬레이션 수치와 2026-11-09 실서버 소규모 시험 수치를 구분해 표기했습니다.</footer>
+</main>
+</body>
+</html>

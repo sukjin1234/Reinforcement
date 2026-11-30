@@ -34,12 +34,20 @@ def apply(source_path, target_path, backup_path, run_id):
             raise ValueError('Training records are absent or include failures')
         with closing(sqlite3.connect(backup_path)) as backup:
             target.backup(backup)
+        rl_rows = []
+        has_rl = source.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='rl_models'").fetchone()
+        if has_rl:
+            rl_rows = source.execute('SELECT name, weights, meta, updated_at FROM rl_models').fetchall()
         with target:
             target.execute('CREATE TABLE IF NOT EXISTS policy_deployments (run_id TEXT PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)')
             target.execute('INSERT INTO policy_deployments(run_id) VALUES (?)', (run_id,))
             target.executemany('INSERT OR REPLACE INTO arms(server_id,a,b,n) VALUES (?,?,?,?)', arms)
             target.executemany('INSERT INTO outcomes(' + ','.join(columns) + ') VALUES (' + ','.join('?' for _ in columns) + ')', records)
-    return {'servers': {row[0]: row[3] for row in arms}, 'training_records': len(records), 'backup': str(backup_path)}
+            if rl_rows:
+                target.execute('CREATE TABLE IF NOT EXISTS rl_models (name TEXT PRIMARY KEY, weights TEXT NOT NULL, meta TEXT NOT NULL, updated_at REAL NOT NULL)')
+                target.executemany('INSERT OR REPLACE INTO rl_models(name,weights,meta,updated_at) VALUES (?,?,?,?)', rl_rows)
+    return {'servers': {row[0]: row[3] for row in arms}, 'training_records': len(records),
+            'rl_models': len(rl_rows), 'backup': str(backup_path)}
 
 
 if __name__ == '__main__':

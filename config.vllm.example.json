@@ -11,13 +11,19 @@
   "queue_max_size": 100,
   "queue_wait_seconds": 120,
   "max_output_tokens": 4096,
+  "max_num_seqs": 4,
+  "kv_capacity_tokens": 11000,
+  "kv_admission_guard": true,
+  "kv_admission_threshold": 0.88,
+  "smart_queue_window": 12,
   "state_db": "vllm.sqlite3",
-  "policy": "linucb",
+  "policy": "rl_attn",
+  "queue_strategy": "rl_smart",
   "training_enabled": true,
   "bandit_alpha": 0.7,
   "servers": [
-    {"id": "ai", "metrics_url": "http://127.0.0.1:9109/metrics", "vllm_url": "http://127.0.0.1:8100", "max_inflight": 2},
-    {"id": "ai1", "metrics_url": "http://127.0.0.1:19109/metrics", "vllm_url": "http://127.0.0.1:18100", "max_inflight": 2},
-    {"id": "ai2", "metrics_url": "http://127.0.0.1:29109/metrics", "vllm_url": "http://127.0.0.1:28100", "max_inflight": 2}
+    {"id": "ai", "metrics_url": "http://127.0.0.1:9109/metrics", "vllm_url": "http://127.0.0.1:8100", "max_inflight": 4},
+    {"id": "ai1", "metrics_url": "http://127.0.0.1:19109/metrics", "vllm_url": "http://127.0.0.1:18100", "max_inflight": 4},
+    {"id": "ai2", "metrics_url": "http://127.0.0.1:29109/metrics", "vllm_url": "http://127.0.0.1:28100", "max_inflight": 4}
   ]
 }

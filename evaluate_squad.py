@@ -62,7 +62,7 @@ async def main():
         seed_model.update(sid, np.zeros(DIM), elapsed, True, usage['prompt_tokens'], 'explain',
                           8, usage['completion_tokens'], prompt_count=usage['prompt_tokens'], queue_seconds=0, learn=False)
     seed_model.db.close()
-    policies = ['linucb', 'round_robin', 'shortest_predicted']
+    policies = ['rl_attn', 'linucb', 'round_robin', 'shortest_predicted']
     rng = random.Random(args.seed)
     schedule = []
     for repeat in range(args.repeats):
@@ -76,8 +76,9 @@ async def main():
         phase = f'{repeat + 1}_{policy}'
         phase_db = out / (phase + '.sqlite3')
         copy_database(seed_db, phase_db)
-        cfg = dict(config, state_db=str(phase_db), policy=policy, training_enabled=False,
-                   bandit_alpha=0.0, bucket_model_path=str(Path(args.bucket_model).resolve()))
+        q_strategy = config.get('queue_strategy', 'rl_smart') if policy == 'rl_attn' else 'fifo'
+        cfg = dict(config, state_db=str(phase_db), policy=policy, queue_strategy=q_strategy,
+                   training_enabled=False, bandit_alpha=0.0, bucket_model_path=str(Path(args.bucket_model).resolve()))
         cfg_path = out / (phase + '.json')
         cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
         proc = subprocess.Popen([os.sys.executable, '-m', 'uvicorn', 'balancer:app', '--host', '127.0.0.1', '--port', str(args.port)],

@@ -25,7 +25,7 @@ async def main():
     directory.mkdir(parents=True, exist_ok=False)
     base = json.loads(Path(args.config).read_text(encoding='utf-8'))
     prompts = json.loads(Path(args.manifest).read_text(encoding='utf-8'))['questions']
-    order = ['linucb', 'round_robin', 'shortest_predicted']
+    order = ['rl_attn', 'linucb', 'round_robin', 'shortest_predicted']
     random.Random(20261109).shuffle(order)
     report = {'order': order, 'policies': {}, 'linucb_alpha': 0.0, 'training_enabled': False,
               'limitations': 'One run per policy, English SQuAD prompts with synthetic style instructions; shared caches and time ordering can affect results. Frozen LinUCB uses alpha=0; the live router may use another alpha. Not statistical proof of superiority.'}
@@ -34,7 +34,9 @@ async def main():
             db = directory / (policy + '.sqlite3')
             with sqlite3.connect(base['state_db']) as source, sqlite3.connect(db) as destination:
                 source.backup(destination)
-            config = dict(base, state_db=str(db), policy=policy, training_enabled=False, bandit_alpha=0.0)
+            q_strategy = base.get('queue_strategy', 'rl_smart') if policy == 'rl_attn' else 'fifo'
+            config = dict(base, state_db=str(db), policy=policy, queue_strategy=q_strategy,
+                          training_enabled=False, bandit_alpha=0.0)
             cfg = directory / (policy + '.json')
             cfg.write_text(json.dumps(config), encoding='utf-8')
             import os
